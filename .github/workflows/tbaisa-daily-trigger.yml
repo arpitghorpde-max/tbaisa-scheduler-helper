@@ -1,0 +1,37 @@
+name: TBAISA daily scheduler
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+    - cron: "47 9 * * *"
+    - cron: "23 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger the private TBAISA batch
+        env:
+          IBA_DISPATCH_TOKEN: ${{ secrets.IBA_DISPATCH_TOKEN }}
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+              -H "Authorization: Bearer $IBA_DISPATCH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "User-Agent: tbaisa-scheduler-helper" \
+              https://api.github.com/repos/arpitghorpde-max/tbaisa-buyer-acquisition/actions/workflows/buyer-research.yml/dispatches \
+              -d '{"ref":"main","inputs":{"minutes":"10"}}')
+            echo "dispatch attempt $attempt -> HTTP $code"
+            if [ "$code" = "204" ]; then
+              echo "Private batch started successfully."
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "Dispatch failed after 3 attempts."
+          exit 1
